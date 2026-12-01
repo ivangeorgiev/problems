@@ -66,6 +66,8 @@ except StaleDataError as e:
 
 # Below we simulate concurrency control with retry logic from two different sessions using concurrent threads.
 
+print("\n#### Simulating concurrent updates with retry logic...\n")
+
 
 def get_user(uid: int):
     with get_session() as session:
@@ -82,20 +84,20 @@ def update_user_name(
             with get_session() as session, session.begin():
                 time.sleep(sleep_before)
                 print(
-                    f"Updating user {uid} to name {new_name} with sleep_before {sleep_before}"
+                    f">> Updating user {uid} to name {new_name} with sleep_before {sleep_before}"
                 )
                 u = session.execute(select(User).where(User.id == uid)).scalar_one()
                 time.sleep(sleep_after)
                 u.name = new_name
             u = get_user(uid)
             print(
-                f"Updated user {u.id} to name {u.name} with version_id {u.version_id}"
+                f">> Updated user {u.id} to name {u.name} with version_id {u.version_id}"
             )
             return
         except StaleDataError as e:
             attempts += 1
-            print(f"StaleDataError: {e}. Retrying... (attempt {attempts})")
-    print(f"Failed to update user {uid} to name {new_name} after 3 attempts.")
+            print(f">> StaleDataError: {e}. Retrying... (attempt {attempts})")
+    print(f">> Failed to update user {uid} to name {new_name} after 3 attempts.")
 
 
 id = u.id
@@ -108,3 +110,12 @@ with ThreadPoolExecutor(max_workers=2) as executor:
     )
     for update in updates:
         update.result()
+
+
+# #### Simulating concurrent updates with retry logic...
+# >> Updating user 1 to name squarepants with sleep_before 0
+# >> Updating user 1 to name patrick with sleep_before 2
+# >> Updated user 1 to name patrick with version_id 4
+# >> StaleDataError: UPDATE statement on table 'user' expected to update 1 row(s); 0 were matched.. Retrying... (attempt 1)
+# >> Updating user 1 to name squarepants with sleep_before 0
+# >> Updated user 1 to name squarepants with version_id 5
