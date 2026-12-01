@@ -33,6 +33,7 @@ def get_user(uid: int):
 def update_user_name(
     uid: int, new_name: str, sleep_before: float = 0, sleep_after: float = 0
 ):
+    # we are using Pytohon lock as SQLite does not support FOR UPDATE locking, but this is just for demonstration purposes
     with update_lock:
         with get_session() as session, session.begin():
             time.sleep(sleep_before)
@@ -47,8 +48,8 @@ def update_user_name(
             )
             time.sleep(sleep_after)
             u.name = new_name
-        u = get_user(uid)
-        print(f"Updated user {u.id} to name {u.name} with version_id {u.version_id}")
+    u = get_user(uid)
+    print(f"Updated user {u.id} to name {u.name} with version_id {u.version_id}")
 
 
 with ThreadPoolExecutor(max_workers=2) as executor:

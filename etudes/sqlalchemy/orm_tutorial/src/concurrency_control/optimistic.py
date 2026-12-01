@@ -1,3 +1,6 @@
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 from sqlalchemy import select
 from sqlalchemy.orm.exc import StaleDataError
 
@@ -59,3 +62,49 @@ except StaleDataError as e:
 # Session 1: UPDATE user SET version_id=?, name=? WHERE user.id = ? AND user.version_id = ?
 #            (3, 'patrick', 1, 2)
 # StaleDataError: UPDATE statement on table 'user' expected to update 1 row(s); 0 were matched.
+
+
+# Below we simulate concurrency control with retry logic from two different sessions using concurrent threads.
+
+
+def get_user(uid: int):
+    with get_session() as session:
+        u = session.execute(select(User).where(User.id == uid)).scalar_one()
+    return u
+
+
+def update_user_name(
+    uid: int, new_name: str, sleep_before: float = 0, sleep_after: float = 0
+):
+    attempts = 0
+    while attempts < 3:
+        try:
+            with get_session() as session, session.begin():
+                time.sleep(sleep_before)
+                print(
+                    f"Updating user {uid} to name {new_name} with sleep_before {sleep_before}"
+                )
+                u = session.execute(select(User).where(User.id == uid)).scalar_one()
+                time.sleep(sleep_after)
+                u.name = new_name
+            u = get_user(uid)
+            print(
+                f"Updated user {u.id} to name {u.name} with version_id {u.version_id}"
+            )
+            return
+        except StaleDataError as e:
+            attempts += 1
+            print(f"StaleDataError: {e}. Retrying... (attempt {attempts})")
+    print(f"Failed to update user {uid} to name {new_name} after 3 attempts.")
+
+
+id = u.id
+with ThreadPoolExecutor(max_workers=2) as executor:
+    updates = (
+        executor.submit(
+            update_user_name, id, "squarepants", sleep_before=0, sleep_after=10
+        ),
+        executor.submit(update_user_name, id, "patrick", sleep_before=2, sleep_after=0),
+    )
+    for update in updates:
+        update.result()
